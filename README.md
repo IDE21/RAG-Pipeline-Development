@@ -1,28 +1,54 @@
-# KDD RAG (Scrape → JSON → Dense Retrieval → FastAPI)
+# RAG Pipeline: Scrape → Embed → Retrieve → Answer (FastAPI)
 
-## Overview
-End-to-end RAG system:
-1) Scrape KDD products (2 categories) + careers
-2) Store as JSON
-3) Dense retrieval (e5-base-v2) + optional re-rank
-4) Generate answers with FLAN-T5
-5) Serve via FastAPI (/ask)
+An end-to-end Retrieval-Augmented Generation (RAG) system. It scrapes product and careers pages from the KDD website, indexes them with dense embeddings in FAISS, and answers natural-language questions through a FastAPI endpoint.
 
-## Stack
-- Scraping: requests + BeautifulSoup
-- Storage: JSON (`kdd_data.json`)
-- Embeddings: intfloat/e5-base-v2 (ungated)
-- Vector DB: FAISS (inner product, normalized)
-- Generator: google/flan-t5-base (ungated)
-- API: FastAPI (+ Swagger UI at /docs)
+## Architecture
 
-## Run
+```
+scraper.py ──► kdd_data.json ──► e5-base-v2 embeddings ──► FAISS index
+                                                              │
+        GET /ask?query=...  ──► top-k retrieval (k=10 → 5) ──► FLAN-T5 ──► answer + context snippets
+```
+
+| Stage | Choice |
+|---|---|
+| Scraping | `requests` + `BeautifulSoup` (2 product categories + careers) |
+| Storage | JSON (`kdd_data.json`) |
+| Embeddings | [`intfloat/e5-base-v2`](https://huggingface.co/intfloat/e5-base-v2), normalised |
+| Vector index | FAISS, inner product (cosine) |
+| Generator | [`google/flan-t5-base`](https://huggingface.co/google/flan-t5-base) |
+| API | FastAPI: `/ask` and `/health`, Swagger UI at `/docs` |
+
+All models are ungated, so no Hugging Face token is needed.
+
+## Run it
+
+```bash
 pip install -r requirements.txt
-python scraper.py   # or run Cell 1
-uvicorn app:app --reload
+python scraper.py          # writes kdd_data.json (already included)
+uvicorn app:app --reload   # http://127.0.0.1:8000/docs
+```
 
-## Example
-GET /ask?query=List the KDD product names we scraped.
+Example:
+
+```bash
+curl "http://127.0.0.1:8000/ask?query=List%20the%20KDD%20product%20names"
+```
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `scraper.py` | Scrapes KDD pages into `kdd_data.json` |
+| `app.py` | Embedding, FAISS retrieval, generation and the FastAPI app |
+| `kdd_data.json` | Scraped corpus |
+| `Data_Scientist_Task_Arabot_Enad_Alrougi.ipynb` | Notebook that builds and tests the full pipeline step by step |
 
 ## Notes
-- If the KDD structure changes, adjust CSS selectors in scraper.
+
+- If the KDD site structure changes, update the CSS selectors in `scraper.py`.
+- FLAN-T5-base is small and fast, but it can give short or generic answers. A larger instruction model would improve answer quality.
+
+## License
+
+[MIT](LICENSE). Scraped content belongs to its original owner.
